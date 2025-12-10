@@ -28,7 +28,7 @@ func TestFetch_MissSingleflight(t *testing.T) {
 	for i := 0; i < n; i++ {
 		go func(ix int) {
 			defer wg.Done()
-			v, err := ttlmap.Fetch[int](cache, "k1", source)
+			v, err := ttlmap.Fetch[int](cache, "k1", source, true)
 			if err != nil {
 				t.Errorf("unexpected error: %v", err)
 				return
@@ -57,7 +57,7 @@ func TestFetch_TypeMismatch(t *testing.T) {
 		atomic.AddInt32(&called, 1)
 		return 42, nil
 	}
-	_, err := ttlmap.Fetch[int](cache, "k", src)
+	_, err := ttlmap.Fetch[int](cache, "k", src, false)
 	if err == nil {
 		t.Fatalf("expected ErrTypeMismatch, got nil")
 	}
@@ -80,7 +80,7 @@ func TestFetch_StaleWhileRevalidate(t *testing.T) {
 		return 2, nil
 	}
 	// First call should return stale value 1 and trigger background refresh
-	v1, err := ttlmap.Fetch[int](cache, "sk", src)
+	v1, err := ttlmap.Fetch[int](cache, "sk", src, false)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestFetch_StaleWhileRevalidate(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, fetchErr := ttlmap.Fetch[int](cache, "sk", src)
+			_, fetchErr := ttlmap.Fetch[int](cache, "sk", src, false)
 			if fetchErr != nil {
 				log.Print(fetchErr.Error())
 			}
@@ -103,7 +103,7 @@ func TestFetch_StaleWhileRevalidate(t *testing.T) {
 
 	time.Sleep(10 * time.Millisecond)
 	// Next call should observe refreshed value 2
-	v2, err := ttlmap.Fetch[int](cache, "sk", src)
+	v2, err := ttlmap.Fetch[int](cache, "sk", src, false)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestFetch_ZeroDelay(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			start := time.Now()
-			_, fetchErr := ttlmap.Fetch[int](cache, "sk", src)
+			_, fetchErr := ttlmap.Fetch[int](cache, "sk", src, false)
 			if fetchErr != nil {
 				log.Print(fetchErr.Error())
 			}
