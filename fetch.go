@@ -10,6 +10,13 @@ var ErrTypeMismatch = errors.New("ttlmap: cached value has different type")
 
 // Fetch returns a strictly typed value from the cache, fetching from the provided source function when missing.
 func Fetch[T any](m CacheMap, key string, source func(string) (T, error)) (T, error) {
+	return FetchWithCustomDuration[T](m, key, func(k string) (T, *time.Duration, error) {
+		value, err := source(k)
+		return value, nil, err
+	})
+}
+
+func FetchWithCustomDuration[T any](m CacheMap, key string, source func(string) (T, *time.Duration, error)) (T, error) {
 	var zero T
 	var returnValue T
 	var okCast bool
@@ -32,9 +39,9 @@ func Fetch[T any](m CacheMap, key string, source func(string) (T, error)) (T, er
 			itm.isUpdating = true
 			go func() {
 				// Update in the background to avoid cache call slow downs
-				value, err := source(key)
+				value, duration, err := source(key)
 				if err == nil {
-					m.Set(key, value, nil)
+					m.Set(key, value, duration)
 				}
 				itm.updateMutex.Unlock()
 				itm.isUpdating = false
@@ -58,9 +65,12 @@ func Fetch[T any](m CacheMap, key string, source func(string) (T, error)) (T, er
 		return returnValue, nil
 	}
 
-	value, err := source(key)
+	value, duration, err := source(key)
 	if err == nil {
-		itm = newItem(value, m.options.defaultCacheDuration, time.Now().Add(m.options.maxLifetime), nil)
+		if duration == nil {
+			duration = &m.options.defaultCacheDuration
+		}
+		itm = newItem(value, *duration, time.Now().Add(m.options.maxLifetime), nil)
 		shard.items[key] = itm
 	}
 	return value, err
